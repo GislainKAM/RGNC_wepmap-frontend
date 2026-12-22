@@ -1,9 +1,8 @@
 'use client'
 
 /**
- * RGNC WebMap — Hook i18n
- * Store Zustand persistant pour la langue (FR / EN).
- * Usage : const { t, lang, setLang } = useLanguage()
+ * RGNC WebMap — Langue de l'interface (français / anglais)
+ * Usage : const { t, lang, basculer } = useLanguage()
  */
 
 import { create } from 'zustand'
@@ -13,29 +12,26 @@ import en from '@/lib/i18n/en'
 
 export type Lang = 'fr' | 'en'
 
-const dictionaries: Record<Lang, Record<TranslationKey, string>> = { fr, en }
+const dictionnaires: Record<Lang, Record<TranslationKey, string>> = { fr, en }
 
 interface LanguageStore {
-  lang:    Lang
-  setLang: (l: Lang) => void
-  t:       (key: TranslationKey) => string
+  lang: Lang
+  basculer: () => void
+  /** Les `{mots}` du texte sont remplacés par `valeurs`. */
+  t: (cle: TranslationKey, valeurs?: Record<string, string | number>) => string
 }
 
 export const useLanguage = create<LanguageStore>()(
   persist(
     (set, get) => ({
       lang: 'fr',
-
-      setLang: (l: Lang) => set({ lang: l }),
-
-      t: (key: TranslationKey) => {
-        const dict = dictionaries[get().lang]
-        return dict[key] ?? fr[key] ?? key   // fallback FR → clé brute
-      },
+      basculer: () => set({ lang: get().lang === 'fr' ? 'en' : 'fr' }),
+      t: (cle, valeurs) =>
+        (dictionnaires[get().lang][cle] ?? fr[cle] ?? cle)
+          .replace(/\{(\w+)\}/g, (_, mot) => String(valeurs?.[mot] ?? '')),
     }),
-    {
-      name: 'rgnc-lang',       // clé localStorage
-      skipHydration: true,     // évite le mismatch SSR ↔ client
-    }
-  )
+    // skipHydration : la préférence se lit après montage (voir providers.tsx),
+    // sinon le rendu serveur et le premier rendu client diffèrent.
+    { name: 'rgnc-lang', partialize: (s) => ({ lang: s.lang }), skipHydration: true },
+  ),
 )

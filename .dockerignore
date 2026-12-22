@@ -6,5 +6,5 @@ node_modules
 !.env.local.example
 Dockerfile*
 README.md
-.eslintrc*
+eslint.config.mjs
 .prettierrc*

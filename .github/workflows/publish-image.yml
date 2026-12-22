@@ -33,12 +33,31 @@ env:
   # jamais du serveur Next.js. Pas de slash final — src/lib/api.ts concatène
   # des chemins du type /points/42/telecharger/.
   API_URL: ${{ vars.NEXT_PUBLIC_API_URL || 'https://rgnc-api.websig.app/api' }}
-  # Hostname seul (sans https://) — consommé par next.config.js pour
-  # autoriser les images distantes servies par Django.
+  # Hostname seul : sert au contrôle du bundle, après la construction.
   BACKEND_HOSTNAME: ${{ vars.NEXT_PUBLIC_BACKEND_HOSTNAME || 'rgnc-api.websig.app' }}
 
 jobs:
+  # Rien n'est publié si le code ne passe pas ces contrôles.
+  verifier:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN || secrets.GITHUB_TOKEN }}
+      - run: npm run lint
+      - run: npm run type-check
+      - run: npm test
+
   build-and-push:
+    needs: verifier
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -78,8 +97,6 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             NEXT_PUBLIC_API_URL=${{ env.API_URL }}
-            NEXT_PUBLIC_BACKEND_HOSTNAME=${{ env.BACKEND_HOSTNAME }}
-            NEXT_PUBLIC_APP_NAME=RGNC WebMap
             # Lecture de @websig-app/geo-core sur GitHub Packages. Le
             # GITHUB_TOKEN du workflow suffit si le paquet appartient au même
             # propriétaire ; sinon renseigner le secret PACKAGES_READ_TOKEN

@@ -8,9 +8,9 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   pointApi, signalementApi, utilisateurApi, importApi,
 } from '@/lib/api'
-import type { SignalementMaj } from '@/lib/api'
+import type { ParamsComptes, SignalementMaj } from '@/lib/api'
 import type {
-  PointGeodesiqueDetail, Signalement, ProfilUtilisateur, FiltresCarteState,
+  SaisieBorne, StatutBorne, UtilisateurAdmin, FiltresCarteState,
 } from '@/lib/types'
 
 // ── Clés de cache ─────────────────────────────────────────────────
@@ -19,7 +19,7 @@ export const ADMIN_KEYS = {
   bornes:      (p: Record<string, unknown>) => ['admin', 'bornes', p],
   borneDetail: (id: number)                 => ['admin', 'bornes', id],
   signalements:(p: Record<string, unknown>) => ['admin', 'signalements', p],
-  users:       (p: Record<string, unknown>) => ['admin', 'users', p],
+  users:       (p: ParamsComptes) => ['admin', 'users', p],
 } as const
 
 // ═══════════════════════════════════════════════════════════════
@@ -56,10 +56,10 @@ export function useAdminBorneDetail(id: number | null) {
 export function useCreateBorne() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (data: Partial<PointGeodesiqueDetail>) => pointApi.create(data),
+    mutationFn: (data: SaisieBorne) => pointApi.create(data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['admin', 'bornes'] })
-      qc.invalidateQueries({ queryKey: ['points', 'stats'] })
+      qc.invalidateQueries({ queryKey: ['bornes'] })
     },
   })
 }
@@ -68,12 +68,26 @@ export function useCreateBorne() {
 export function useUpdateBorne() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, data }: { id: number; data: Partial<PointGeodesiqueDetail> }) =>
+    mutationFn: ({ id, data }: { id: number; data: Partial<SaisieBorne> }) =>
       pointApi.update(id, data),
     onSuccess: (_result, { id }) => {
       qc.invalidateQueries({ queryKey: ['admin', 'bornes'] })
       qc.invalidateQueries({ queryKey: ADMIN_KEYS.borneDetail(id) })
-      qc.invalidateQueries({ queryKey: ['points', id] })
+      qc.invalidateQueries({ queryKey: ['bornes'] })
+    },
+  })
+}
+
+/** Même état pour plusieurs bornes, l'une après l'autre. */
+export function useChangerEtat() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ ids, statut }: { ids: number[]; statut: StatutBorne }) => {
+      for (const id of ids) await pointApi.update(id, { statut })
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ['admin', 'bornes'] })
+      qc.invalidateQueries({ queryKey: ['bornes'] })
     },
   })
 }
@@ -82,11 +96,13 @@ export function useUpdateBorne() {
 export function useDeleteBornes() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (ids: number[]) =>
-      Promise.all(ids.map((id) => pointApi.delete(id))),
-    onSuccess: () => {
+    // L'une après l'autre : un échec n'efface pas la trace des précédentes.
+    mutationFn: async (ids: number[]) => {
+      for (const id of ids) await pointApi.delete(id)
+    },
+    onSettled: () => {
       qc.invalidateQueries({ queryKey: ['admin', 'bornes'] })
-      qc.invalidateQueries({ queryKey: ['points', 'stats'] })
+      qc.invalidateQueries({ queryKey: ['bornes'] })
     },
   })
 }
@@ -96,8 +112,9 @@ export function useDeleteBornes() {
 // ═══════════════════════════════════════════════════════════════
 
 /** Liste des signalements avec filtre optionnel */
-export function useSignalements(params: { statut?: string; page?: number } = {}) {
+export function useSignalements(params: { statut?: string; page?: number } = {}, actif = true) {
   return useQuery({
+    enabled:   actif,
     queryKey:  ADMIN_KEYS.signalements(params),
     // Le kanban répartit tout en colonnes : une page partielle fausserait
     // les compteurs et masquerait des signalements (plafond serveur : 500).
@@ -124,7 +141,7 @@ export function useUpdateSignalement() {
       // La résolution peut avoir changé le statut de la borne : carte,
       // fiche, historique et statistiques sont à rafraîchir.
       if (data.statut_borne) {
-        qc.invalidateQueries({ queryKey: ['points'] })
+        qc.invalidateQueries({ queryKey: ['bornes'] })
         qc.invalidateQueries({ queryKey: ['admin', 'bornes'] })
       }
     },
@@ -132,51 +149,47 @@ export function useUpdateSignalement() {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// UTILISATEURS / AGENTS — list + mutation
+// UTILISATEURS
 // ═══════════════════════════════════════════════════════════════
 
-/** Liste des utilisateurs (filtrable par rôle) */
-export function useAdminUsers(params: { role?: string; search?: string; page?: number } = {}) {
+export function useAdminUsers(params: ParamsComptes = {}, actif = true) {
   return useQuery({
+    enabled:   actif,
     queryKey:  ADMIN_KEYS.users(params),
-    queryFn:   () => utilisateurApi.list(params),
-    staleTime: 2 * 60 * 1000,
+    queryFn:   () => utilisateurApi.lister(params),
+    staleTime: 60 * 1000,
+    placeholderData: (prev) => prev,
   })
 }
 
-/** Modifier un utilisateur (rôle, est_verifie, peut_telecharger…) */
+/** Changer le rôle ou suspendre l'accès */
 export function useUpdateUser() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, data }: { id: number; data: Partial<ProfilUtilisateur> }) =>
-      utilisateurApi.update(id, data),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['admin', 'users'] })
-    },
+    mutationFn: ({ id, data }: { id: number; data: Partial<Pick<UtilisateurAdmin, 'role' | 'actif'>> }) =>
+      utilisateurApi.modifier(id, data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'users'] }),
   })
 }
 
-/** Inviter un agent par email */
-export function useInviteAgent() {
-  return useMutation({
-    mutationFn: (data: { email: string; role: string; message?: string }) =>
-      utilisateurApi.invite(data),
-  })
+export function useRenvoyerConfirmation() {
+  return useMutation({ mutationFn: (id: number) => utilisateurApi.renvoyer(id) })
 }
 
 // ═══════════════════════════════════════════════════════════════
-// IMPORT — upload fichier
+// IMPORT
 // ═══════════════════════════════════════════════════════════════
 
-/** Upload d'un fichier d'import → rapport */
+/** Avec `simulation`, chaque ligne est vérifiée sans rien enregistrer. */
 export function useImportBornes() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (file: File) => importApi.upload(file),
-    onSuccess: () => {
-      // Invalider la liste et les stats après un import réussi
+    mutationFn: ({ fichier, simulation }: { fichier: File; simulation: boolean }) =>
+      importApi.envoyer(fichier, simulation),
+    onSuccess: (r) => {
+      if (r.simulation) return
       qc.invalidateQueries({ queryKey: ['admin', 'bornes'] })
-      qc.invalidateQueries({ queryKey: ['points', 'stats'] })
+      qc.invalidateQueries({ queryKey: ['bornes'] })
     },
   })
 }

@@ -11,7 +11,6 @@ export type StatutBorne = 'actif' | 'degrade' | 'detruit' | 'inconnu'
 export type OrdreBorne  = 1 | 2 | 3
 export type ReseauBorne = 'PAMOCCA' | 'DENSIF_2018' | 'DENSIF_2019' | 'DENSIF_2021' | 'DENSIF_2025' | 'AUTRE'
 export type RoleUtilisateur = 'visiteur' | 'geometre' | 'admin'
-export type FormatExport = 'pdf' | 'json' | 'csv'
 
 // ─── Région ─────────────────────────────────────────────────────
 export interface Region {
@@ -44,16 +43,20 @@ export interface Commune {
 // ne sont PAS ici : elles se lisent dans feature.geometry.coordinates,
 // au format GeoJSON [longitude, latitude] — cet ordre est celui de la
 // norme, il est inversé par rapport à l'usage courant « lat, lon ».
-// code_projet et localite ne sont plus servis non plus ; la fiche
-// détaillée (PointGeodesiqueDetail) les porte toujours.
 export interface PointGeodesiqueLight {
   id:          number
   matricule:   string           // ex: "B441"
   nom:         string
   ordre:       OrdreBorne
   statut:      StatutBorne
-  region_nom:  string | null    // null si pas de région associée
-  commune_nom: string | null    // null si pas de commune associée
+  date_verification: string | null   // ISO date
+  code_projet: string           // distingue deux bornes de même matricule
+  region_nom:  string | null
+  departement_nom: string | null
+  commune_nom: string | null
+  region_id:      number | null
+  departement_id: number | null
+  commune_id:     number | null
 }
 
 // ─── Point Géodésique (version détail) ──────────────────────────
@@ -103,6 +106,27 @@ export interface PointGeodesiqueDetail {
   date_modification:  string
 }
 
+// ─── Saisie d'une borne (administration) ─────────────────────────
+// UTM et DMS sont calculés par le serveur à partir de la position.
+export interface SaisieBorne {
+  nom: string
+  matricule: string
+  code_projet: string
+  latitude_dd: number
+  longitude_dd: number
+  altitude_ngac: number | null
+  zone_utm?: string
+  ordre: OrdreBorne
+  reseau: ReseauBorne
+  statut: StatutBorne
+  localite: string
+  description_acces: string
+  description_borne: string
+  region: number | null
+  departement: number | null
+  commune: number | null
+}
+
 // ─── Fiche Signalétique ──────────────────────────────────────────
 // Note : fichier_pdf et url_pdf sont intentionnellement absents.
 // Le téléchargement se fait uniquement via GET /api/points/{id}/telecharger/
@@ -129,7 +153,7 @@ export interface HistoriqueStatut {
 // ─── Signalement ─────────────────────────────────────────────────
 // Miroir de Signalement.TypeSignalement / StatutTraitement (backend) : un
 // écart de valeur fait rejeter l'envoi ou disparaître la carte du kanban.
-export type TypeSignalement   = 'destruction' | 'degradation' | 'deplacement' | 'inaccessible' | 'autre'
+export type TypeSignalement   = 'bon_etat' | 'destruction' | 'introuvable' | 'degradation' | 'deplacement' | 'inaccessible' | 'autre'
 export type StatutTraitement  = 'en_attente' | 'en_verification' | 'resolu' | 'rejete'
 
 export interface Signalement {
@@ -150,6 +174,7 @@ export interface Signalement {
 
 // ─── Résultat d'import ────────────────────────────────────────────
 export interface ImportResult {
+  simulation: boolean
   importees: number
   doublons:  number
   erreurs:   number
@@ -161,25 +186,40 @@ export interface ImportResult {
   }>
 }
 
-// ─── Profil Utilisateur ──────────────────────────────────────────
+// ─── Compte ──────────────────────────────────────────────────────
 export interface ProfilUtilisateur {
-  id:               number
-  username:         string
-  email:            string
-  nom_complet:      string
-  first_name:       string
-  last_name:        string
-  role:             RoleUtilisateur
-  role_label:       string
-  organisation:     string
-  numero_ordre:     string
-  telephone:        string
-  region_principale: number | null   // ID FK
-  region_nom:       string | null    // null si pas de région
-  est_verifie:      boolean
-  peut_telecharger: boolean
-  date_inscription: string
-  photo_url:        string | null    // URL absolue de la photo de profil (null si aucune)
+  id:                number
+  username:          string
+  email:             string
+  first_name:        string
+  last_name:         string
+  nom_complet:       string
+  role:              RoleUtilisateur
+  role_label:        string
+  organisation:      string
+  telephone:         string
+  region_principale: number | null
+  region_nom:        string | null
+  email_verifie:     boolean
+  peut_telecharger:  boolean
+  date_inscription:  string
+  photo_url:         string | null
+}
+
+export interface UtilisateurAdmin {
+  id:                 number
+  username:           string
+  email:              string
+  nom_complet:        string
+  role:               RoleUtilisateur
+  role_label:         string
+  organisation:       string
+  telephone:          string
+  email_verifie:      boolean
+  actif:              boolean
+  date_inscription:   string
+  derniere_connexion: string | null
+  nb_telechargements: number
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -262,17 +302,11 @@ export interface FiltresCarteState {
 }
 
 export interface InscriptionFormData {
-  // Étape 1
-  username:   string
-  email:      string
-  password:   string
-  first_name: string
-  last_name:  string
-  // Étape 2
-  organisation:     string
-  numero_ordre:     string
-  telephone:        string
-  region_principale: number | null
+  first_name:    string
+  last_name:     string
+  email:         string
+  password:      string
+  organisation?: string
 }
 
 export interface ConnexionFormData {
@@ -284,11 +318,4 @@ export interface ConnexionFormData {
 export interface JWTTokens {
   access:  string
   refresh: string
-}
-
-export interface JWTPayload {
-  user_id:  number
-  username: string
-  exp:      number
-  iat:      number
 }

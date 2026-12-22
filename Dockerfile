@@ -4,7 +4,7 @@
 # ================================================================
 
 # ── Étape 1 : dépendances ────────────────────────────────────────
-FROM node:20-alpine AS deps
+FROM node:22-alpine AS deps
 RUN apk add --no-cache libc6-compat
 WORKDIR /app
 
@@ -18,7 +18,7 @@ ENV NODE_AUTH_TOKEN=$NODE_AUTH_TOKEN
 COPY package.json package-lock.json* .npmrc ./
 # Installation COMPLÈTE, devDependencies incluses : l'étape "builder"
 # réutilise ce node_modules pour lancer `next build`, qui a besoin de
-# typescript, tailwindcss, postcss et autoprefixer — tous en
+# typescript, rangé dans les
 # devDependencies. Avec `--only=production`, le build échoue.
 # Cela n'alourdit pas l'image finale : le mode standalone de Next.js ne
 # copie dans l'étage "runner" que le serveur autonome et les dépendances
@@ -26,24 +26,20 @@ COPY package.json package-lock.json* .npmrc ./
 RUN npm ci
 
 # ── Étape 2 : build ─────────────────────────────────────────────
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
 # Variables d'environnement injectées au build
 ARG NEXT_PUBLIC_API_URL
-ARG NEXT_PUBLIC_APP_NAME=RGNC\ WebMap
-ARG NEXT_PUBLIC_BACKEND_HOSTNAME
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
-ENV NEXT_PUBLIC_APP_NAME=$NEXT_PUBLIC_APP_NAME
-ENV NEXT_PUBLIC_BACKEND_HOSTNAME=$NEXT_PUBLIC_BACKEND_HOSTNAME
 ENV NEXT_TELEMETRY_DISABLED=1
 
 RUN npm run build
 
 # ── Étape 3 : image de production (standalone) ──────────────────
-FROM node:20-alpine AS runner
+FROM node:22-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
