@@ -19,9 +19,13 @@ const publicSans = localFont({
   display: 'swap',
 })
 
-const TITRE = 'RGNC WebMap'
+// Le titre dit de quoi parle le site : « RGNC WebMap » seul ne parle qu'à
+// ceux qui le connaissent déjà. Description sous 155 caractères, longueur
+// au-delà de laquelle Google la tronque ; elle ne promet pas les fiches à
+// tous, puisqu'elles demandent un compte confirmé.
+const TITRE = 'RGNC WebMap — Bornes géodésiques du Cameroun'
 const DESCRIPTION =
-  "Retrouvez les 1 845 bornes du Réseau Géodésique National du Cameroun sur une carte et téléchargez leurs fiches signalétiques. Site personnel et gratuit."
+  "Carte des 1 845 bornes géodésiques du Cameroun (RGNC) : état sur le terrain, itinéraire et fiches signalétiques avec un compte gratuit. Site personnel."
 
 // Open Graph : sans ces balises, un lien partagé sur WhatsApp ou LinkedIn
 // n'affiche que le titre et la description, sans image. `metadataBase` est
