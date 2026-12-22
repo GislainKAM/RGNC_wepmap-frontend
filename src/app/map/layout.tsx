@@ -11,7 +11,7 @@ import type { Metadata } from 'next'
 // l'auto-canonical — c'est le bon mode d'échec.
 //
 // /map porte le contenu réellement indexable de l'application : l'accueil
-// n'est qu'une redirection côté client vers /map ou /auth/login.
+// n'est qu'une redirection vers /map.
 export const metadata: Metadata = {
   alternates: { canonical: '/map' },
 }

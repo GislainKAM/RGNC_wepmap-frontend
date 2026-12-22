@@ -1,106 +1,57 @@
 /**
- * RGNC WebMap — Hook : authentification (Zustand store)
+ * RGNC WebMap — Session de l'utilisateur
  */
 'use client'
 
 import { create } from 'zustand'
-import { authApi, profilApi } from '@/lib/api'
-import type { ProfilUtilisateur, ConnexionFormData, InscriptionFormData } from '@/lib/types'
-import { JWT_ACCESS_KEY } from '@/lib/constants'
+import type { AxiosError } from 'axios'
+import { authApi, profilApi, session } from '@/lib/api'
+import type { ProfilUtilisateur, ConnexionFormData } from '@/lib/types'
 
 interface AuthState {
-  user:          ProfilUtilisateur | null
-  isLoading:     boolean
-  isAuthenticated: boolean
-  error:         string | null
-
-  login:         (data: ConnexionFormData)              => Promise<void>
-  register:      (data: InscriptionFormData)            => Promise<void>
-  logout:        () => void
-  loadUser:      () => Promise<void>
-  updateProfil:  (data: Partial<ProfilUtilisateur>)     => Promise<ProfilUtilisateur>
-  clearError:    () => void
+  user: ProfilUtilisateur | null
+  /**
+   * `attente` tant que la session enregistrée n'a pas été vérifiée ;
+   * `injoignable` quand le serveur n'a pas répondu : la session est gardée,
+   * mais aucun compte n'est chargé, donc rien ne doit se comporter comme connecté.
+   */
+  etat: 'attente' | 'anonyme' | 'connecte' | 'injoignable'
+  charger:    () => Promise<void>
+  connecter:  (d: ConnexionFormData) => Promise<void>
+  deconnecter: () => Promise<void>
+  modifier:   (d: Partial<ProfilUtilisateur>) => Promise<void>
+  oublier:    () => void
 }
 
-const aUnJeton = () => typeof window !== 'undefined' && !!localStorage.getItem(JWT_ACCESS_KEY)
-
 export const useAuth = create<AuthState>((set) => ({
-  user:            null,
-  // Vrai tant que le profil d'une session existante n'est pas chargé : sans
-  // cela, une page protégée ouverte directement (F5, favori) voyait
-  // user === null et redirigeait vers la connexion avant la fin de loadUser.
-  isLoading:       aUnJeton(),
-  isAuthenticated: aUnJeton(),
-  error:           null,
+  // Identique au premier rendu serveur et client : la session se lit après
+  // montage, sinon React signale un écart d'hydratation.
+  user: null,
+  etat: 'attente',
 
-  login: async (data) => {
-    set({ isLoading: true, error: null })
+  charger: async () => {
+    if (!session.acces()) { set({ user: null, etat: 'anonyme' }); return }
     try {
-      await authApi.login(data)
-      const profil = await profilApi.get()
-      set({ user: profil, isAuthenticated: true, isLoading: false })
-    } catch (err: any) {
-      const responseData = err.response?.data
-      set({
-        error: responseData?.message || responseData?.detail || 'Identifiants incorrects.',
-        isLoading: false,
-      })
-      throw err
+      set({ user: await profilApi.lire(), etat: 'connecte' })
+    } catch (e) {
+      // Une coupure de réseau n'est pas une déconnexion : la session est gardée
+      // et sera revérifiée au retour du réseau (voir providers.tsx).
+      const refuse = [401, 403].includes((e as AxiosError).response?.status ?? 0)
+      set({ user: null, etat: refuse || !session.acces() ? 'anonyme' : 'injoignable' })
     }
   },
 
-  register: async (data) => {
-    set({ isLoading: true, error: null })
-    try {
-      await authApi.register(data)
-      set({ isLoading: false })
-    } catch (err: any) {
-      const responseData = err.response?.data
-      // Extraire le message d'erreur : message > errors (premier champ) > detail > générique
-      let errorMsg = 'Erreur lors de l\'inscription.'
-      if (responseData?.message) {
-        errorMsg = responseData.message
-      } else if (responseData?.errors) {
-        const firstField = Object.values(responseData.errors)[0] as string[]
-        errorMsg = firstField?.[0] || errorMsg
-      } else if (responseData?.detail) {
-        errorMsg = responseData.detail
-      }
-      set({ error: errorMsg, isLoading: false })
-      throw err
-    }
+  connecter: async (d) => {
+    await authApi.connexion(d)
+    set({ user: await profilApi.lire(), etat: 'connecte' })
   },
 
-  logout: () => {
-    authApi.logout()
-    set({ user: null, isAuthenticated: false })
+  deconnecter: async () => {
+    set({ user: null, etat: 'anonyme' })
+    await authApi.deconnexion()
   },
 
-  loadUser: async () => {
-    if (!aUnJeton()) { set({ isLoading: false }); return }
-    set({ isLoading: true })
-    try {
-      const profil = await profilApi.get()
-      set({ user: profil, isAuthenticated: true, isLoading: false })
-    } catch {
-      set({ isAuthenticated: false, isLoading: false })
-    }
-  },
+  modifier: async (d) => set({ user: await profilApi.modifier(d) }),
 
-  updateProfil: async (data) => {
-    set({ isLoading: true, error: null })
-    try {
-      const updated = await profilApi.update(data)
-      set({ user: updated, isLoading: false })
-      return updated
-    } catch (err: any) {
-      set({
-        error: err.response?.data?.detail || 'Erreur lors de la mise à jour du profil.',
-        isLoading: false,
-      })
-      throw err
-    }
-  },
-
-  clearError: () => set({ error: null }),
+  oublier: () => { session.fermer(); set({ user: null, etat: 'anonyme' }) },
 }))

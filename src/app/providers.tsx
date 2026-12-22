@@ -8,8 +8,23 @@ import { useLanguage } from '@/hooks/useLanguage'
 // ── Auth initializer ──────────────────────────────────────────────────────────
 
 function AuthInitializer({ children }: { children: React.ReactNode }) {
-  const loadUser = useAuth((s) => s.loadUser)
-  useEffect(() => { loadUser() }, [loadUser])
+  const charger = useAuth((s) => s.charger)
+  const oublier = useAuth((s) => s.oublier)
+  const injoignable = useAuth((s) => s.etat === 'injoignable')
+  useEffect(() => {
+    charger()
+    window.addEventListener('session-expiree', oublier)
+    return () => window.removeEventListener('session-expiree', oublier)
+  }, [charger, oublier])
+
+  // Serveur injoignable : nouvel essai au retour du réseau, et toutes les
+  // 20 s au cas où le réseau n'est jamais signalé comme coupé.
+  useEffect(() => {
+    if (!injoignable) return
+    const minuteur = setInterval(charger, 20000)
+    window.addEventListener('online', charger)
+    return () => { clearInterval(minuteur); window.removeEventListener('online', charger) }
+  }, [injoignable, charger])
   return <>{children}</>
 }
 
