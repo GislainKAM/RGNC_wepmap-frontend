@@ -10,7 +10,7 @@ import type { Borne } from '@/lib/bornes'
 import type { PositionGeo } from '@/lib/coordonnees'
 import type { Itineraire } from '@/lib/routage'
 import type { ZoneInteret } from '@/lib/types'
-import { imageBorne } from './marqueurs'
+import { imageBorne, imageForme } from './marqueurs'
 import { Symbole } from './Symbole'
 
 export interface PositionGps extends PositionGeo { precision: number }
@@ -108,7 +108,7 @@ export function Carte({ bornes, cadrage, selection, onChoisir, gps, repere, cont
       })
       controleur.current = ctrl
 
-      const { Style, Icon: Image, Circle, RegularShape, Fill, Stroke, Text } = style
+      const { Style, Icon: Image, Fill, Stroke, Text } = style
       const blanc = new Fill({ color: '#fff' })
       const halo = new Stroke({ color: '#fff', width: 3.5 })
       const encre = new Fill({ color: '#0E1B22' })
@@ -116,17 +116,16 @@ export function Carte({ bornes, cadrage, selection, onChoisir, gps, repere, cont
       // Amas par ordre : un amas ne mêle jamais 1er, 2e et 3e ordre, et prend la
       // forme de la légende. Trois amas au même endroit se superposeraient : ils
       // sont décalés de quelques pixels, chacun dans sa direction.
-      const contour = new Stroke({ color: '#fff', width: 2.5 })
-      const vert = new Fill({ color: '#14532F' })
+      const vert = { fond: '#14532F', trait: '#fff', epaisseur: 2.5 }
       const formeAmas = (ordre: number, rayon: number) => {
         if (ordre === 1) {
           // Triangle : un peu plus grand, son centre visuel est plus bas.
-          return new RegularShape({ points: 3, radius: rayon * 1.32, fill: vert, stroke: contour, displacement: [0, 13] })
+          return new Image({ src: imageForme('triangle', rayon * 1.32, vert), displacement: [0, 13] })
         }
         if (ordre === 2) {
-          return new RegularShape({ points: 4, radius: rayon * 1.22, fill: vert, stroke: contour, displacement: [-14, -9] })
+          return new Image({ src: imageForme('losange', rayon * 1.22, vert), displacement: [-14, -9] })
         }
-        return new Circle({ radius: rayon, fill: vert, stroke: contour, displacement: [14, -9] })
+        return new Image({ src: imageForme('rond', rayon, vert), displacement: [14, -9] })
       }
       // Le nombre suit sa forme (décalage d'OpenLayers : y vers le haut ; texte : y vers le bas).
       const DECALAGE_TEXTE: Record<number, [number, number]> = { 1: [0, -10], 2: [-14, 9], 3: [14, 9] }
@@ -303,7 +302,7 @@ export function Carte({ bornes, cadrage, selection, onChoisir, gps, repere, cont
   // ── Position de l'utilisateur et coordonnées cherchées ────────
   useEffect(() => {
     if (!prete) return
-    const { Feature, Point, Cercle, Ligne, proj, style: { Style, Circle, Fill, Stroke } } = ol.current!
+    const { Feature, Point, Cercle, Ligne, proj, style: { Style, Icon: Image, Fill, Stroke } } = ol.current!
     reperes.current.clear()
     if (gps && guide) {
       const pointille = (de: PositionGeo) => {
@@ -335,15 +334,15 @@ export function Carte({ bornes, cadrage, selection, onChoisir, gps, repere, cont
       const zone = new Feature(new Cercle(centre, gps.precision))
       zone.setStyle(new Style({ fill: new Fill({ color: 'rgba(24, 98, 178, .14)' }), stroke: new Stroke({ color: 'rgba(24, 98, 178, .5)', width: 1 }) }))
       const point = new Feature(new Point(centre))
-      point.setStyle(new Style({ image: new Circle({ radius: 8, fill: new Fill({ color: '#1862B2' }), stroke: new Stroke({ color: '#fff', width: 3 }) }) }))
+      point.setStyle(new Style({ image: new Image({ src: imageForme('rond', 8, { fond: '#1862B2', trait: '#fff', epaisseur: 3 }) }) }))
       reperes.current.addFeatures([zone, point])
     }
     if (repere) {
       const point = new Feature(new Point(proj.fromLonLat([repere.lon, repere.lat])))
       point.setStyle([
-        new Style({ image: new Circle({ radius: 11, stroke: new Stroke({ color: '#fff', width: 6 }) }) }),
-        new Style({ image: new Circle({ radius: 11, stroke: new Stroke({ color: '#B0451A', width: 3 }) }) }),
-        new Style({ image: new Circle({ radius: 3, fill: new Fill({ color: '#B0451A' }) }) }),
+        new Style({ image: new Image({ src: imageForme('rond', 11, { trait: '#fff', epaisseur: 6 }) }) }),
+        new Style({ image: new Image({ src: imageForme('rond', 11, { trait: '#B0451A', epaisseur: 3 }) }) }),
+        new Style({ image: new Image({ src: imageForme('rond', 3, { fond: '#B0451A' }) }) }),
       ])
       reperes.current.addFeature(point)
     }

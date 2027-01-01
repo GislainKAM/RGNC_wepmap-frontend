@@ -33,3 +33,35 @@ export function imageBorne(ordre: number, etat: EtatBorne, choisie: boolean, coc
   }
   return uri
 }
+
+/**
+ * Forme simple (rond, triangle ou losange) en SVG.
+ *
+ * Ne pas revenir aux `Circle` et `RegularShape` d'OpenLayers : il les dessine
+ * une fois puis garde l'image en mémoire graphique. Quand le navigateur perd
+ * cette mémoire (veille, pilote relancé, trop d'onglets), la forme gardée est
+ * vide et le reste jusqu'au rechargement : les amas n'affichaient plus que
+ * leur nombre, en blanc sur la carte. Un SVG est redessiné depuis sa source.
+ */
+export function imageForme(
+  forme: 'rond' | 'triangle' | 'losange',
+  rayon: number,
+  { fond = 'none', trait = 'none', epaisseur = 0 }: { fond?: string; trait?: string; epaisseur?: number },
+): string {
+  const cle = `${forme}|${rayon}|${fond}|${trait}|${epaisseur}`
+  let uri = cache.get(cle)
+  if (!uri) {
+    const c = Math.ceil(rayon + epaisseur / 2) + 1
+    const sommets = forme === 'triangle' ? 3 : 4
+    const points = Array.from({ length: sommets }, (_, i) => {
+      const angle = (2 * Math.PI * i) / sommets
+      return `${(c + rayon * Math.sin(angle)).toFixed(2)},${(c - rayon * Math.cos(angle)).toFixed(2)}`
+    }).join(' ')
+    const dessin = forme === 'rond' ? `<circle cx="${c}" cy="${c}" r="${rayon}"/>` : `<polygon points="${points}"/>`
+    uri = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${2 * c}" height="${2 * c}">` +
+      `<g fill="${fond}" stroke="${trait}" stroke-width="${epaisseur}" stroke-linejoin="round">${dessin}</g></svg>`)
+    cache.set(cle, uri)
+  }
+  return uri
+}
